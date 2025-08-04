@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>W3Connect + Monad Testnet</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f7fa;
+            color: #333;
+        }
+        .container {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .section {
+            margin-bottom: 25px;
+            padding: 20px;
+            border-radius: 8px;
+            background-color: #f8f9fa;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 4px;
+            background-color: #e8f4fc;
+            border-left: 4px solid #3498db;
+        }
+        .error {
+            background-color: #fde8e8;
+            border-left-color: #e74c3c;
+        }
+        .xp-display {
+            font-size: 24px;
+            font-weight: bold;
+            color: #27ae60;
+            text-align: center;
+            margin: 20px 0;
+        }
+        .transaction {
+            margin: 10px 0;
+            padding: 10px;
+            background-color: #f1f1f1;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>W3Connect + Monad Testnet</h1>
+        
+        <div class="section">
+            <h2>Connect Wallet</h2>
+            <div class="input-group">
+                <label for="walletAddress">Wallet Address:</label>
+                <input type="text" id="walletAddress" placeholder="0x...">
+            </div>
+            <button id="connectBtn">Connect Wallet</button>
+            <div id="connectResult"></div>
+        </div>
+        
+        <div class="section">
+            <h2>Your XP</h2>
+            <div class="xp-display" id="xpDisplay">0 XP</div>
+            <button id="refreshXpBtn">Refresh XP</button>
+        </div>
+        
+        <div class="section">
+            <h2>Redeem Tokens</h2>
+            <div class="input-group">
+                <label for="redeemAmount">XP to Redeem:</label>
+                <input type="number" id="redeemAmount" min="1" value="10">
+            </div>
+            <button id="redeemBtn">Redeem Tokens</button>
+            <div id="redeemResult"></div>
+        </div>
+        
+        <div class="section">
+            <h2>Recent Transactions</h2>
+            <button id="refreshTxsBtn">Refresh Transactions</button>
+            <div id="transactionsList"></div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const connectBtn = document.getElementById('connectBtn');
+            const redeemBtn = document.getElementById('redeemBtn');
+            const refreshXpBtn = document.getElementById('refreshXpBtn');
+            const refreshTxsBtn = document.getElementById('refreshTxsBtn');
+            const walletAddressInput = document.getElementById('walletAddress');
+            const redeemAmountInput = document.getElementById('redeemAmount');
+            const connectResult = document.getElementById('connectResult');
+            const redeemResult = document.getElementById('redeemResult');
+            const xpDisplay = document.getElementById('xpDisplay');
+            const transactionsList = document.getElementById('transactionsList');
+            
+            let currentWallet = '';
+            
+            // Connect wallet
+            connectBtn.addEventListener('click', async () => {
+                const walletAddress = walletAddressInput.value.trim();
+                if (!walletAddress) {
+                    showResult(connectResult, 'Please enter a wallet address', true);
+                    return;
+                }
+                
+                try {
+                    const response = await fetch('/connect', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ walletAddress })
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        currentWallet = walletAddress;
+                        showResult(connectResult, `Connected! +10 XP. TX: ${data.txHash}`);
+                        updateXP(walletAddress);
+                    } else {
+                        showResult(connectResult, data.message, true);
+                    }
+                } catch (error) {
+                    showResult(connectResult, `Error: ${error.message}`, true);
+                }
+            });
+            
+            // Redeem tokens
+            redeemBtn.addEventListener('click', async () => {
+                if (!currentWallet) {
+                    showResult(redeemResult, 'Please connect your wallet first', true);
+                    return;
+                }
+                
+                const xp = parseInt(redeemAmountInput.value);
+                if (!xp || xp <= 0) {
+                    showResult(redeemResult, 'Please enter a valid XP amount', true);
+                    return;
+                }
+                
+                try {
+                    const response = await fetch('/redeem', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ walletAddress: currentWallet, xp })
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        showResult(redeemResult, `Success! ${data.message}`);
+                        updateXP(currentWallet);
+                    } else {
+                        showResult(redeemResult, data.message, true);
+                    }
+                } catch (error) {
+                    showResult(redeemResult, `Error: ${error.message}`, true);
+                }
+            });
+            
+            // Refresh XP
+            refreshXpBtn.addEventListener('click', () => {
+                if (currentWallet) {
+                    updateXP(currentWallet);
+                } else {
+                    showResult(connectResult, 'Please connect your wallet first', true);
+                }
+            });
+            
+            // Refresh transactions
+            refreshTxsBtn.addEventListener('click', updateTransactions);
+            
+            // Helper functions
+            function showResult(element, message, isError = false) {
+                element.innerHTML = `<div class="result ${isError ? 'error' : ''}">${message}</div>`;
+            }
+            
+            async function updateXP(walletAddress) {
+                try {
+                    const response = await fetch(`/user/${walletAddress}`);
+                    const data = await response.json();
+                    xpDisplay.textContent = `${data.xp} XP`;
+                } catch (error) {
+                    console.error('Error updating XP:', error);
+                }
+            }
+            
+            async function updateTransactions() {
+                try {
+                    const response = await fetch('/transactions');
+                    const transactions = await response.json();
+                    
+                    if (transactions.length === 0) {
+                        transactionsList.innerHTML = '<p>No transactions yet</p>';
+                        return;
+                    }
+                    
+                    const txHtml = transactions.map(tx => `
+                        <div class="transaction">
+                            <div><strong>Hash:</strong> ${tx.hash}</div>
+                            <div><strong>From:</strong> ${tx.from}</div>
+                            <div><strong>To:</strong> ${tx.to}</div>
+                            <div><strong>Value:</strong> ${tx.value}</div>
+                        </div>
+                    `).join('');
+                    
+                    transactionsList.innerHTML = txHtml;
+                } catch (error) {
+                    console.error('Error updating transactions:', error);
+                    transactionsList.innerHTML = '<p>Error loading transactions</p>';
+                }
+            }
+            
+            // Initial load
+            updateTransactions();
+        });
+    </script>
+</body>
+</html>
